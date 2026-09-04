@@ -7,7 +7,7 @@
  *
  * Uso:
  *   require_once __DIR__ . '/class-github-updater.php';
- *   new GitHub_Updater( __FILE__, 'hardmandog', 'nombre-del-repo' );
+ *   new WLG_GitHub_Updater( __FILE__, 'hardmandog', 'nombre-del-repo' );
  *
  * Para publicar una actualización:
  *   1. Sube el Version: en la cabecera del plugin (ej. 3.8.0)
@@ -18,7 +18,9 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-class GitHub_Updater {
+if ( class_exists( 'WLG_GitHub_Updater' ) ) return;
+
+class WLG_GitHub_Updater {
 
 	private string $plugin_file;
 	private string $github_user;
