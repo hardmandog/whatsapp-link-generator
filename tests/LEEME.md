@@ -2,7 +2,7 @@
 
 Requieren el WordPress local de pruebas.
 
-## Logica (51 comprobaciones)
+## Logica (52 comprobaciones)
 
     php wp-cli.phar eval-file tests/pruebas-logica.php --path=C:/Users/Ideas/wp-local --allow-root
 

@@ -82,11 +82,15 @@ class WLG_Tracker {
 		if ( ! isset( $_GET['wlg_click'] ) ) {
 			return;
 		}
-		global $post;
-		$post_id = ( isset( $post ) && ! empty( $post->ID ) ) ? (int) $post->ID : 0;
-		if ( ! $post_id ) {
+		// En un listado, una busqueda o un 404, el global $post apunta al primer
+		// resultado del bucle. Usarlo atribuiria el clic a una pagina que el
+		// visitante nunca vio, asi que solo vale en una vista de contenido unico.
+		$post_id = is_singular() ? (int) get_queried_object_id() : 0;
+
+		if ( ! $post_id && isset( $_SERVER['REQUEST_URI'] ) ) {
 			$post_id = (int) url_to_postid( esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) );
 		}
+
 		self::process( $post_id );
 	}
 

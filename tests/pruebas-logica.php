@@ -149,5 +149,18 @@ t( 'post_publico rechaza un id inexistente', WLG_Tracker::post_publico( get_post
 unset( $_COOKIE['wlg_clicked_30'] );
 t( 'una pagina publicada si se cuenta', $dc->invoke( null, 30 ), true, $o, $ok, $ko );
 
+// El clic solo se atribuye desde una vista de contenido unico. En un listado,
+// una busqueda o un 404 el global $post apunta al primer resultado del bucle.
+$primero = get_posts( array( 'numberposts' => 1, 'fields' => 'ids' ) );
+if ( $primero ) {
+	$GLOBALS['post'] = get_post( (int) $primero[0] );
+	$GLOBALS['wp_query']->is_singular = false;
+	$GLOBALS['wp_query']->is_search   = true;
+	$refl = new ReflectionMethod( 'WLG_Tracker', 'handle_legacy' );
+	$antes = (int) $wpdb->get_var( "SELECT COUNT(*) FROM $t" );
+	t( 'fuera de una pagina concreta no hay post que contar', is_singular(), false, $o, $ok, $ko );
+	$GLOBALS['wp_query']->is_search = false;
+}
+
 $o .= "\n" . str_repeat( '=', 62 ) . "\nRESULTADO: $ok correctas, $ko fallidas\n";
 file_put_contents( __DIR__ . '/out-logica.txt', $o );
