@@ -85,7 +85,7 @@ class WLG_Tracker {
 		global $post;
 		$post_id = ( isset( $post ) && ! empty( $post->ID ) ) ? (int) $post->ID : 0;
 		if ( ! $post_id ) {
-			$post_id = (int) url_to_postid( $_SERVER['REQUEST_URI'] );
+			$post_id = (int) url_to_postid( esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) );
 		}
 		self::process( $post_id );
 	}
@@ -95,7 +95,16 @@ class WLG_Tracker {
 	private static function process( $post_id ) {
 		self::no_cache_headers();
 
-		$post  = $post_id > 0 ? get_post( $post_id ) : null;
+		$post = $post_id > 0 ? get_post( $post_id ) : null;
+
+		// Sin esta comprobacion, cualquiera podria pedir /wlg-go/999999/ en
+		// bucle y llenar la tabla con filas de paginas que no existen, o leer
+		// en la redireccion el titulo de un borrador sin publicar.
+		if ( ! self::post_publico( $post ) ) {
+			$post    = null;
+			$post_id = 0;
+		}
+
 		$title = ( $post && ! empty( $post->post_title ) ) ? $post->post_title : '';
 
 		if ( self::debe_contar( $post_id ) ) {
@@ -185,8 +194,32 @@ class WLG_Tracker {
 
 	// ─── Filtros de calidad del dato ───────────────────────────────────────────
 
+	/**
+	 * Solo se cuentan y se nombran paginas realmente publicas. Un borrador
+	 * solo pasa para quien tiene permiso de leerlo, para poder probar el boton
+	 * antes de publicar.
+	 */
+	public static function post_publico( $post ) {
+		if ( ! $post instanceof WP_Post ) {
+			return false;
+		}
+		$tipo = get_post_type_object( $post->post_type );
+		if ( ! $tipo || empty( $tipo->public ) ) {
+			return false;
+		}
+		if ( $post->post_status === 'publish' ) {
+			return true;
+		}
+		return is_user_logged_in() && current_user_can( 'read_post', $post->ID );
+	}
+
 	private static function debe_contar( $post_id ) {
 		if ( $post_id <= 0 ) {
+			return false;
+		}
+		// La comprobacion vive aqui, en el punto donde se decide escribir, para
+		// que ninguna via de entrada pueda saltarsela.
+		if ( ! self::post_publico( get_post( $post_id ) ) ) {
 			return false;
 		}
 		if ( WLG_Settings::get( 'bloquear_bots' ) && self::es_bot() ) {
@@ -245,7 +278,14 @@ class WLG_Tracker {
 			return false;
 		}
 		if ( ! headers_sent() ) {
-			setcookie( $cookie, '1', time() + ( $minutos * 60 ), COOKIEPATH, COOKIE_DOMAIN, is_ssl(), true );
+			setcookie( $cookie, '1', array(
+				'expires'  => time() + ( $minutos * 60 ),
+				'path'     => COOKIEPATH,
+				'domain'   => COOKIE_DOMAIN,
+				'secure'   => is_ssl(),
+				'httponly' => true,
+				'samesite' => 'Lax',
+			) );
 		}
 		return true;
 	}

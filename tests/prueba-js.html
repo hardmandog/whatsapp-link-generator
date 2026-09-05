@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Prueba del JS de WhatsApp Link Generator</title>
+<style>
+ body{font-family:system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 16px;color:#1d2327}
+ h1{font-size:20px} h2{font-size:15px;margin-top:22px}
+ .ok{color:#0a7c2f;font-weight:600} .ko{color:#b32d2e;font-weight:600}
+ pre{background:#f6f7f7;padding:10px;border-radius:4px;font-size:12px;overflow:auto;white-space:pre-wrap}
+ a.boton{display:inline-block;background:#25D366;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none}
+</style>
+</head>
+<body>
+<h1>Prueba del JS de seguimiento</h1>
+
+<p>Enlace de prueba (como lo genera el shortcode):</p>
+<a class="boton" id="enlace" href="/wlg-go/30/">Cotizar por WhatsApp</a>
+
+<h2>Resultado</h2>
+<pre id="salida">ejecutando...</pre>
+
+<script>
+// ── Simulacion del entorno de una web real ─────────────────────────────────
+// Llegamos desde un anuncio de Meta: la URL trae utm de campana pagada.
+history.replaceState({}, '', '?utm_source=facebook&utm_medium=cpc&utm_campaign=letreros');
+
+var eventos = [];
+window.gtag = function () { eventos.push({ destino: 'GA4', args: Array.prototype.slice.call(arguments) }); };
+window.fbq  = function () { eventos.push({ destino: 'Pixel', args: Array.prototype.slice.call(arguments) }); };
+window.dataLayer = { push: function (o) { eventos.push({ destino: 'dataLayer', args: [o] }); } };
+
+window.WLG_CFG = {
+  ga4: 1, pixel: 1,
+  eventoGa4: 'generate_lead', eventoPixel: 'Contact',
+  titulo: 'Letreros 3D en alto relieve para empresas', debug: 0
+};
+try { localStorage.removeItem('wlg_src'); } catch (e) {}
+</script>
+
+<script src="wlg-tracking.js"></script>
+
+<script>
+setTimeout(function () {
+  var salida = [];
+  var ok = 0, ko = 0;
+  function t(label, cond, detalle) {
+    if (cond) { ok++; salida.push('[OK] ' + label); }
+    else { ko++; salida.push('[XX] ' + label + (detalle ? '  -> ' + detalle : '')); }
+  }
+
+  var a = document.getElementById('enlace');
+  var href = a.getAttribute('href');
+
+  salida.push('href final: ' + href);
+  salida.push('rel final : ' + a.getAttribute('rel'));
+  salida.push('');
+
+  t('el enlace recibe rel nofollow', (a.getAttribute('rel') || '').indexOf('nofollow') !== -1);
+  t('el enlace recibe rel noopener', (a.getAttribute('rel') || '').indexOf('noopener') !== -1);
+  t('detecta el anuncio de Meta como ads-meta', href.indexOf('wlg_src=ads-meta') !== -1, href);
+
+  var guardado = '';
+  try { guardado = JSON.parse(localStorage.getItem('wlg_src')).v; } catch (e) {}
+  t('guarda la atribucion para visitas siguientes', guardado === 'ads-meta', guardado);
+
+  // Simular el clic del visitante
+  a.addEventListener('click', function (ev) { ev.preventDefault(); });
+  a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+  var ga4   = eventos.filter(function (e) { return e.destino === 'GA4'; })[0];
+  var pixel = eventos.filter(function (e) { return e.destino === 'Pixel'; })[0];
+  var dl    = eventos.filter(function (e) { return e.destino === 'dataLayer'; })[0];
+
+  t('el clic dispara el evento de GA4', !!ga4);
+  t('el evento de GA4 se llama generate_lead', ga4 && ga4.args[1] === 'generate_lead');
+  t('GA4 usa transporte beacon (sobrevive al redirect)', ga4 && ga4.args[2] && ga4.args[2].transport_type === 'beacon');
+  t('GA4 recibe el origen del trafico', ga4 && ga4.args[2] && ga4.args[2].traffic_source === 'ads-meta');
+  t('el clic dispara el evento del Pixel', !!pixel);
+  t('el Pixel usa el evento Contact', pixel && pixel.args[1] === 'Contact');
+  t('el clic empuja al dataLayer para GTM', !!dl);
+  t('el dataLayer identifica la pagina', dl && dl.args[0].wlg_pagina.indexOf('Letreros 3D') === 0);
+
+  salida.push('');
+  salida.push('EVENTOS ENVIADOS:');
+  eventos.forEach(function (e) {
+    salida.push('  ' + e.destino + ': ' + JSON.stringify(e.args));
+  });
+  salida.push('');
+  salida.push('RESULTADO: ' + ok + ' correctas, ' + ko + ' fallidas');
+
+  document.getElementById('salida').textContent = salida.join('\n');
+  document.title = ko === 0 ? 'TODO OK' : 'HAY FALLOS';
+  window.__resultado = { ok: ok, ko: ko, texto: salida.join('\n') };
+}, 400);
+</script>
+</body>
+</html>
