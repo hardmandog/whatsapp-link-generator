@@ -2,7 +2,7 @@
 
 Requieren el WordPress local de pruebas.
 
-## Logica (52 comprobaciones)
+## Logica (58 comprobaciones)
 
     php wp-cli.phar eval-file tests/pruebas-logica.php --path=C:/Users/Ideas/wp-local --allow-root
 
@@ -11,7 +11,7 @@ Cubre normalizacion del numero, deteccion de bots, origen del trafico,
 consolidacion de duplicados, construccion del mensaje, shortcodes,
 ventana anti repeticion y seguridad del endpoint.
 
-## JavaScript (12 comprobaciones, en Chromium)
+## JavaScript (14 comprobaciones, en Chromium)
 
     node tests/run-js.mjs
 

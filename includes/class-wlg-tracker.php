@@ -324,12 +324,25 @@ class WLG_Tracker {
 	 * Si no llega, se deduce del referer del propio clic.
 	 */
 	public static function detectar_fuente() {
+		// 1. Parametro en la URL. Ya no se genera, pero se sigue aceptando
+		//    por los enlaces antiguos que puedan quedar guardados o compartidos.
 		if ( isset( $_GET['wlg_src'] ) ) {
 			$src = sanitize_key( wp_unslash( $_GET['wlg_src'] ) );
 			if ( in_array( $src, self::fuentes_validas(), true ) ) {
 				return $src;
 			}
 		}
+
+		// 2. Cookie de primera parte que escribe el JS. Es la via normal:
+		//    llega sola en la peticion y deja el enlace limpio.
+		if ( isset( $_COOKIE['wlg_src'] ) ) {
+			$src = sanitize_key( wp_unslash( $_COOKIE['wlg_src'] ) );
+			if ( in_array( $src, self::fuentes_validas(), true ) ) {
+				return $src;
+			}
+		}
+
+		// 3. Ultimo recurso: deducirlo del referer del propio clic.
 		$ref = isset( $_SERVER['HTTP_REFERER'] ) ? strtolower( $_SERVER['HTTP_REFERER'] ) : '';
 		if ( $ref === '' ) {
 			return 'desconocido';

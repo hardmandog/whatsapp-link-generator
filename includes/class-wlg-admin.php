@@ -177,6 +177,13 @@ class WLG_Admin {
 						<td><input name="boton_texto" id="boton_texto" value="<?php echo esc_attr( $cfg['boton_texto'] ); ?>" class="regular-text"></td>
 					</tr>
 					<tr>
+						<th scope="row">Comportamiento</th>
+						<td>
+							<label><input type="checkbox" name="nueva_pestana" value="1" <?php checked( $cfg['nueva_pestana'] ); ?>> Abrir WhatsApp en una pestana nueva</label>
+							<p class="description">Recomendado: el visitante no pierde la pagina que estaba viendo. Aplica al boton, al flotante y al de WooCommerce.</p>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row"><label for="boton_color">Color</label></th>
 						<td><input type="color" name="boton_color" id="boton_color" value="<?php echo esc_attr( $cfg['boton_color'] ); ?>"></td>
 					</tr>
@@ -534,12 +541,20 @@ class WLG_Admin {
 			<p><code>[whatsapp_boton]</code></p>
 			<p>Admite ajustes por si necesitas variar uno concreto:</p>
 			<p><code>[whatsapp_boton texto="Pedir cotizacion" color="#128C7E" ancho="completo"]</code></p>
+			<p>Para que un boton concreto no abra pestana nueva, aunque en la configuracion este activado:</p>
+			<p><code>[whatsapp_boton nueva_pestana="no"]</code></p>
 
 			<h2>Solo la URL</h2>
 			<p><code>[enlace_whatsapp]</code> devuelve unicamente la direccion, para pegarla en el boton de Elementor:</p>
 			<p><code><?php echo esc_html( $ejemplo ); ?></code></p>
 			<p>El numero al final es el ID de la pagina. Si copias esa URL a otra pagina, los clics se seguiran
 			   contando a nombre de la pagina original. Para cada pagina usa su propio enlace, o mejor el shortcode del boton.</p>
+
+			<h2>Los enlaces</h2>
+			<p>El enlace no lleva ningun parametro pegado: el origen del visitante viaja en una cookie propia
+			   del sitio, asi la direccion queda limpia y no se generan variantes de la misma URL.
+			   Ademas todos los enlaces salen con <code>rel="nofollow"</code>, con cabecera
+			   <code>noindex</code> y bloqueados en el robots.txt, para que Google no los rastree.</p>
 
 			<h2>Que se registra</h2>
 			<ul style="list-style:disc;margin-left:22px">

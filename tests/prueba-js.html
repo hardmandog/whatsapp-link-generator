@@ -52,13 +52,16 @@ setTimeout(function () {
   var a = document.getElementById('enlace');
   var href = a.getAttribute('href');
 
-  salida.push('href final: ' + href);
+  salida.push('href final : ' + href);
+  salida.push('cookie     : ' + (document.cookie || '(vacia)'));
   salida.push('rel final : ' + a.getAttribute('rel'));
   salida.push('');
 
   t('el enlace recibe rel nofollow', (a.getAttribute('rel') || '').indexOf('nofollow') !== -1);
   t('el enlace recibe rel noopener', (a.getAttribute('rel') || '').indexOf('noopener') !== -1);
-  t('detecta el anuncio de Meta como ads-meta', href.indexOf('wlg_src=ads-meta') !== -1, href);
+  t('el enlace queda limpio, sin parametros pegados', href === '/wlg-go/30/', href);
+  t('no aparece wlg_src en el enlace', href.indexOf('wlg_src') === -1, href);
+  t('el origen viaja en la cookie del sitio', document.cookie.indexOf('wlg_src=ads-meta') !== -1, document.cookie || '(sin cookies)');
 
   var guardado = '';
   try { guardado = JSON.parse(localStorage.getItem('wlg_src')).v; } catch (e) {}

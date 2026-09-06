@@ -28,6 +28,7 @@ class WLG_Settings {
 			'woo_auto'         => 0,      // insertar boton automatico en ficha de producto
 			'woo_posicion'     => 'despues_carrito',
 			'boton_texto'      => 'Cotizar por WhatsApp',
+			'nueva_pestana'    => 1,      // abrir WhatsApp en otra pestana y no perder la visita
 			'boton_color'      => '#25D366',
 			'flotante'         => 0,      // boton flotante en todo el sitio
 			'flotante_texto'   => 'Escríbenos',

@@ -61,6 +61,23 @@ $_SERVER['HTTP_REFERER'] = home_url( '/alguna-pagina/' );
 t( 'referer interno es directo', WLG_Tracker::detectar_fuente(), 'directo', $o, $ok, $ko );
 unset( $_SERVER['HTTP_REFERER'] );
 
+// El origen viaja en cookie para no ensuciar el enlace.
+$_COOKIE['wlg_src'] = 'ads-meta';
+t( 'la cookie de origen se acepta', WLG_Tracker::detectar_fuente(), 'ads-meta', $o, $ok, $ko );
+$_COOKIE['wlg_src'] = '<script>alert(1)</script>';
+t( 'una cookie manipulada se descarta', WLG_Tracker::detectar_fuente(), 'desconocido', $o, $ok, $ko );
+$_GET['wlg_src']    = 'organico';
+$_COOKIE['wlg_src'] = 'social';
+t( 'el parametro antiguo tiene prioridad sobre la cookie', WLG_Tracker::detectar_fuente(), 'organico', $o, $ok, $ko );
+unset( $_GET['wlg_src'], $_COOKIE['wlg_src'] );
+
+// Boton: pestana nueva
+$b1 = do_shortcode( '[whatsapp_boton id="30"]' );
+t( 'el boton abre en pestana nueva por defecto', strpos( $b1, 'target="_blank"' ) !== false, true, $o, $ok, $ko );
+$b2 = do_shortcode( '[whatsapp_boton id="30" nueva_pestana="no"]' );
+t( 'nueva_pestana="no" quita el target', strpos( $b2, 'target="_blank"' ) === false, true, $o, $ok, $ko );
+t( 'el enlace del boton no lleva wlg_src', strpos( $b1, 'wlg_src' ) === false, true, $o, $ok, $ko );
+
 // ─── 4. Consolidacion de duplicados ────────────────────────────────────────
 $o .= "\n4. CONSOLIDACION DE FILAS DUPLICADAS\n";
 $t = $wpdb->prefix . 'whatsapp_clicks';

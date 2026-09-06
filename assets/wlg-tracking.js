@@ -73,21 +73,42 @@
 		}
 	}
 
+	/**
+	 * El origen viaja en una cookie de primera parte, no pegado al enlace.
+	 * Asi la URL que ve el visitante queda limpia y no se generan variantes
+	 * de la misma direccion.
+	 */
+	function publicarCookie( valor ) {
+		try {
+			var seguro = window.location.protocol === 'https:' ? '; Secure' : '';
+			document.cookie = CLAVE + '=' + encodeURIComponent( valor ) +
+				'; path=/; max-age=' + ( VIGENCIA / 1000 ) + '; SameSite=Lax' + seguro;
+		} catch ( e ) {
+			/* sin cookies el servidor deduce el origen por el referer */
+		}
+	}
+
 	function fuenteActual() {
 		var nueva = calcularFuente();
 		var previa = fuenteGuardada();
+		var valor;
+
 		// La primera fuente que trajo al visitante manda; solo la pisa una
 		// visita nueva que llegue con origen propio.
 		if ( nueva && nueva !== 'directo' ) {
 			guardarFuente( nueva );
-			return nueva;
-		}
-		if ( previa ) return previa;
-		if ( nueva ) {
+			valor = nueva;
+		} else if ( previa ) {
+			valor = previa;
+		} else if ( nueva ) {
 			guardarFuente( nueva );
-			return nueva;
+			valor = nueva;
+		} else {
+			valor = 'desconocido';
 		}
-		return 'desconocido';
+
+		publicarCookie( valor );
+		return valor;
 	}
 
 	// ─── Enlaces ───────────────────────────────────────────────────────────────
@@ -110,11 +131,7 @@
 		} );
 		enlace.setAttribute( 'rel', rel.join( ' ' ) );
 
-		var href = enlace.getAttribute( 'href' );
-		if ( href && href.indexOf( 'wlg_src=' ) === -1 ) {
-			enlace.setAttribute( 'href', href + ( href.indexOf( '?' ) === -1 ? '?' : '&' ) + 'wlg_src=' + encodeURIComponent( fuente ) );
-		}
-
+		// El href no se toca: el origen viaja en la cookie.
 		enlace.addEventListener( 'click', function () {
 			enviarEventos( enlace, fuente );
 		} );

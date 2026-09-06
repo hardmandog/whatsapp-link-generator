@@ -4,19 +4,34 @@
  */
 import { chromium } from 'file:///C:/Users/Ideas/node_modules/playwright-core/index.mjs';
 import { fileURLToPath } from 'url';
+import { readFileSync } from 'fs';
 
-const paginaUrl = new URL( 'prueba-js.html', import.meta.url ).href;
-const capturaEn = fileURLToPath( new URL( 'captura-js.png', import.meta.url ) );
+const aqui       = fileURLToPath( new URL( '.', import.meta.url ) );
+const capturaEn  = aqui + 'captura-js.png';
+// Se sirve por http simulado: en file:// el navegador no permite cookies,
+// y la atribucion ahora viaja justamente en una cookie.
+const ORIGEN     = 'http://wlg-prueba.local/';
 
 const navegador = await chromium.launch( {
 	executablePath: 'C:/Users/Ideas/AppData/Local/ms-playwright/chromium-1208/chrome-win64/chrome.exe'
 } );
 const pagina  = await navegador.newPage();
+
+await pagina.route( '**/*', ( ruta ) => {
+	const url = ruta.request().url();
+	if ( url === ORIGEN || url.endsWith( 'prueba-js.html' ) || url.startsWith( ORIGEN + '?' ) ) {
+		return ruta.fulfill( { contentType: 'text/html; charset=utf-8', body: readFileSync( aqui + 'prueba-js.html', 'utf8' ) } );
+	}
+	if ( url.endsWith( 'wlg-tracking.js' ) ) {
+		return ruta.fulfill( { contentType: 'application/javascript; charset=utf-8', body: readFileSync( aqui + 'wlg-tracking.js', 'utf8' ) } );
+	}
+	return ruta.continue();
+} );
 const errores = [];
 pagina.on( 'pageerror', e => errores.push( String( e ) ) );
 pagina.on( 'console', m => { if ( m.type() === 'error' ) errores.push( 'console: ' + m.text() ); } );
 
-await pagina.goto( paginaUrl );
+await pagina.goto( ORIGEN );
 await pagina.waitForFunction( () => window.__resultado, { timeout: 10000 } );
 
 const r = await pagina.evaluate( () => window.__resultado );
