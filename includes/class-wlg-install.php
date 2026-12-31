@@ -19,9 +19,20 @@ class WLG_Install {
 		return $wpdb->prefix . 'whatsapp_clicks';
 	}
 
+	/** Tabla de eventos: una fila por clic, con pais, entrada, campana y boton. */
+	public static function table_eventos() {
+		global $wpdb;
+		return $wpdb->prefix . 'whatsapp_eventos';
+	}
+
+	/** Dias que se conservan los eventos antes de la limpieza automatica. */
+	const RETENCION_DIAS = 365;
+
 	/** Hook de activacion. */
 	public static function activate() {
 		self::create_table();
+		self::crear_eventos();
+		self::programar_limpieza();
 		self::maybe_upgrade();
 		if ( get_option( 'whatsapp_message', null ) === null ) {
 			add_option( 'whatsapp_message', 'Hola, deseo una cotizacion sobre: ' );
@@ -32,7 +43,67 @@ class WLG_Install {
 	}
 
 	public static function deactivate() {
+		wp_clear_scheduled_hook( 'wlg_limpiar_eventos' );
 		flush_rewrite_rules();
+	}
+
+	/**
+	 * Crea la tabla de eventos si falta. Se llama tambien desde el primer clic
+	 * tras una actualizacion, porque nadie entra al admin justo despues de que
+	 * el auto-updater cambia los archivos.
+	 */
+	public static function crear_eventos() {
+		global $wpdb;
+		$table   = self::table_eventos();
+		$collate = $wpdb->get_charset_collate();
+
+		$sql = "CREATE TABLE $table (
+  id bigint(20) unsigned NOT NULL auto_increment,
+  creado datetime NOT NULL,
+  post_id bigint(20) NOT NULL default 0,
+  fuente varchar(32) NOT NULL default 'desconocido',
+  dispositivo varchar(16) NOT NULL default 'desconocido',
+  pais char(2) NOT NULL default 'XX',
+  zona varchar(64) NOT NULL default '',
+  idioma varchar(16) NOT NULL default '',
+  entrada varchar(191) NOT NULL default '',
+  campana varchar(100) NOT NULL default '',
+  boton varchar(48) NOT NULL default '',
+  nuevo tinyint(1) unsigned NOT NULL default 2,
+  PRIMARY KEY  (id),
+  KEY idx_creado (creado),
+  KEY idx_post (post_id),
+  KEY idx_pais (pais)
+) $collate;";
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta( $sql );
+		update_option( 'wlg_eventos_db', '1', true );
+	}
+
+	/** Garantiza la tabla de eventos con un solo get_option en el camino normal. */
+	public static function asegurar_eventos() {
+		if ( get_option( 'wlg_eventos_db' ) !== '1' ) {
+			self::crear_eventos();
+		}
+	}
+
+	public static function programar_limpieza() {
+		if ( ! wp_next_scheduled( 'wlg_limpiar_eventos' ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'wlg_limpiar_eventos' );
+		}
+	}
+
+	/** Borra eventos mas viejos que la retencion. El contador diario no se toca. */
+	public static function limpiar_eventos() {
+		global $wpdb;
+		$dias = (int) apply_filters( 'wlg_retencion_dias', self::RETENCION_DIAS );
+		if ( $dias < 30 ) {
+			$dias = 30;
+		}
+		$corte = gmdate( 'Y-m-d H:i:s', current_time( 'timestamp' ) - $dias * DAY_IN_SECONDS );
+		$tabla = self::table_eventos();
+		$wpdb->query( $wpdb->prepare( "DELETE FROM $tabla WHERE creado < %s", $corte ) );
 	}
 
 	/**
@@ -64,6 +135,9 @@ class WLG_Install {
 
 	/** Se ejecuta en cada carga de admin: migra si el esquema esta atrasado. */
 	public static function maybe_upgrade() {
+		self::asegurar_eventos();
+		self::programar_limpieza();
+
 		$installed = (int) get_option( 'wlg_db_version', 0 );
 		if ( $installed >= self::DB_VERSION ) return;
 

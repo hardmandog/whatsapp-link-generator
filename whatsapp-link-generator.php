@@ -3,7 +3,7 @@
 Plugin Name: WhatsApp Link Generator
 Plugin URI: https://github.com/hardmandog/whatsapp-link-generator
 Description: Botones y enlaces rastreables de WhatsApp. Registra cada clic por pagina y por origen de trafico, y envia la conversion a Google Analytics 4, al Pixel de Meta y al dataLayer.
-Version: 4.1.0
+Version: 4.2.1
 Author: hardmandog
 Author URI: https://github.com/hardmandog
 License: GPLv2 or later
@@ -14,7 +14,7 @@ Requires PHP: 7.4
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'WLG_VERSION', '4.1.0' );
+define( 'WLG_VERSION', '4.2.1' );
 define( 'WLG_PLUGIN_FILE', __FILE__ );
 define( 'WLG_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 
@@ -22,6 +22,7 @@ require_once WLG_PLUGIN_DIR . 'includes/class-wlg-settings.php';
 require_once WLG_PLUGIN_DIR . 'includes/class-wlg-install.php';
 require_once WLG_PLUGIN_DIR . 'includes/class-wlg-tracker.php';
 require_once WLG_PLUGIN_DIR . 'includes/class-wlg-frontend.php';
+require_once WLG_PLUGIN_DIR . 'includes/class-wlg-api.php';
 
 if ( is_admin() ) {
 	require_once WLG_PLUGIN_DIR . 'includes/class-wlg-admin.php';
@@ -33,6 +34,8 @@ register_deactivation_hook( __FILE__, array( 'WLG_Install', 'deactivate' ) );
 
 WLG_Tracker::init();
 WLG_Frontend::init();
+WLG_API::init();
+add_action( 'wlg_limpiar_eventos', array( 'WLG_Install', 'limpiar_eventos' ) );
 
 // ─── Auto-updater desde GitHub ──────────────────────────────────────────────
 require_once __DIR__ . '/class-github-updater.php';

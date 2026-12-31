@@ -35,7 +35,7 @@ window.WLG_CFG = {
   eventoGa4: 'generate_lead', eventoPixel: 'Contact',
   titulo: 'Letreros 3D en alto relieve para empresas', debug: 0
 };
-try { localStorage.removeItem('wlg_src'); } catch (e) {}
+try { localStorage.removeItem('wlg_src'); localStorage.removeItem('wlg_ctx'); localStorage.removeItem('wlg_visto'); } catch (e) {}
 </script>
 
 <script src="wlg-tracking.js"></script>
@@ -70,6 +70,17 @@ setTimeout(function () {
   // Simular el clic del visitante
   a.addEventListener('click', function (ev) { ev.preventDefault(); });
   a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+  // Contexto de la visita (v4.2)
+  var ctxCookie = null;
+  try { ctxCookie = JSON.parse(decodeURIComponent((document.cookie.match(/wlg_ctx=([^;]+)/) || [])[1] || '')); } catch (e) {}
+  salida.push('wlg_ctx    : ' + JSON.stringify(ctxCookie));
+  t('publica la cookie de contexto', !!ctxCookie);
+  t('el contexto trae la zona horaria', ctxCookie && ctxCookie.z && ctxCookie.z.length > 0, JSON.stringify(ctxCookie));
+  t('el contexto trae la pagina de entrada', ctxCookie && ctxCookie.e === window.location.pathname, JSON.stringify(ctxCookie));
+  t('el contexto trae la campana utm', ctxCookie && ctxCookie.c === 'letreros', JSON.stringify(ctxCookie));
+  t('primera visita se marca como nueva', ctxCookie && ctxCookie.n === 1, JSON.stringify(ctxCookie));
+  t('el clic deja la cookie del boton pulsado', /wlg_btn=enlace/.test(document.cookie), document.cookie);
 
   var ga4   = eventos.filter(function (e) { return e.destino === 'GA4'; })[0];
   var pixel = eventos.filter(function (e) { return e.destino === 'Pixel'; })[0];

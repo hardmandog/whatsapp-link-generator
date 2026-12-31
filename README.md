@@ -62,6 +62,17 @@ En cada clic se envían:
 
 Los eventos incluyen el origen del tráfico, así puedes separar en Analytics los contactos que trae el SEO de los que traen los anuncios.
 
+## Eventos detallados y API (4.2)
+
+Ademas del contador diario, cada clic genera una fila en `{prefijo}whatsapp_eventos` con: fecha y hora, pagina, origen, dispositivo, **pais**, zona horaria, idioma, **pagina de entrada**, **campana** (`utm_campaign`), **boton pulsado** y si el visitante era nuevo. El pais se deduce de la zona horaria del dispositivo; no se guarda la IP. Los eventos se borran a los 365 dias (filtro `wlg_retencion_dias`, minimo 30). El contador diario no se toca.
+
+API REST de solo lectura, solo para administradores (Basic Auth con contrasena de aplicacion):
+
+    GET /wp-json/wlg/v1/eventos?grupo=pais&desde=2026-10-01&hasta=2026-10-31
+    GET /wp-json/wlg/v1/clicks?grupo=post_id
+
+`grupo` en `/eventos`: pais, fuente, entrada, campana, boton, dispositivo, post_id, nuevo, dia, hora. Filtros: post_id, pais, fuente, entrada, boton, limite. En `/clicks` (historico sin pais): post_id, fuente, dispositivo, dia. Sin fechas, devuelve los ultimos 30 dias.
+
 ## Base de datos
 
 Tabla `{prefix}_whatsapp_clicks`:

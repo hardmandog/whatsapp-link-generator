@@ -85,7 +85,7 @@ class WLG_Settings {
 
 	/**
 	 * Deja el numero como lo quiere wa.me: solo digitos, con codigo de pais.
-	 * "+51 926 999 703" y "(51) 926-999-703" devuelven 51926999703.
+	 * "+51 900 000 000" y "(51) 900-000-000" devuelven 51900000000.
 	 */
 	public static function normalize_number( $raw ) {
 		$digits = preg_replace( '/\D+/', '', (string) $raw );

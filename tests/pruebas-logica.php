@@ -14,13 +14,13 @@ function t( $label, $obtenido, $esperado, &$o, &$ok, &$ko ) {
 
 // ─── 1. Normalizacion del numero ───────────────────────────────────────────
 $o .= "1. NORMALIZACION DEL NUMERO\n";
-t( '"926 999 703" limpia espacios',        WLG_Settings::normalize_number( '926 999 703' ), '926999703', $o, $ok, $ko );
-t( '"+51 926 999 703" quita el mas',       WLG_Settings::normalize_number( '+51 926 999 703' ), '51926999703', $o, $ok, $ko );
-t( '"(51) 926-999-703" quita simbolos',    WLG_Settings::normalize_number( '(51) 926-999-703' ), '51926999703', $o, $ok, $ko );
-t( '"0051926999703" quita prefijo 00',     WLG_Settings::normalize_number( '0051926999703' ), '51926999703', $o, $ok, $ko );
+t( '"900 000 000" limpia espacios',        WLG_Settings::normalize_number( '900 000 000' ), '900000000', $o, $ok, $ko );
+t( '"+51 900 000 000" quita el mas',       WLG_Settings::normalize_number( '+51 900 000 000' ), '51900000000', $o, $ok, $ko );
+t( '"(51) 900-000-000" quita simbolos',    WLG_Settings::normalize_number( '(51) 900-000-000' ), '51900000000', $o, $ok, $ko );
+t( '"0051900000000" quita prefijo 00',     WLG_Settings::normalize_number( '0051900000000' ), '51900000000', $o, $ok, $ko );
 t( 'vacio se queda vacio',                 WLG_Settings::normalize_number( '' ), '', $o, $ok, $ko );
-t( 'celular peruano suelto avisa',         WLG_Settings::validate_number( '926999703' ) !== '', true, $o, $ok, $ko );
-t( 'numero con pais es valido',            WLG_Settings::validate_number( '51926999703' ), '', $o, $ok, $ko );
+t( 'celular peruano suelto avisa',         WLG_Settings::validate_number( '900000000' ) !== '', true, $o, $ok, $ko );
+t( 'numero con pais es valido',            WLG_Settings::validate_number( '51900000000' ), '', $o, $ok, $ko );
 t( 'numero vacio avisa',                   WLG_Settings::validate_number( '' ) !== '', true, $o, $ok, $ko );
 
 // ─── 2. Deteccion de bots ──────────────────────────────────────────────────
@@ -101,11 +101,11 @@ $wpdb->query( "CREATE UNIQUE INDEX unique_click ON $t (post_id,click_date,source
 
 // ─── 5. Construccion del mensaje ───────────────────────────────────────────
 $o .= "\n5. MENSAJE Y URL DE WHATSAPP\n";
-update_option( 'whatsapp_number', '51926999703' );
+update_option( 'whatsapp_number', '51900000000' );
 update_option( 'whatsapp_message', 'Hola, deseo una cotizacion sobre:' );
 $post = get_post( 30 );
 $url  = WLG_Tracker::build_whatsapp_url( $post, $post->post_title );
-t( 'usa el numero limpio',        strpos( $url, 'https://wa.me/51926999703?text=' ) === 0, true, $o, $ok, $ko );
+t( 'usa el numero limpio',        strpos( $url, 'https://wa.me/51900000000?text=' ) === 0, true, $o, $ok, $ko );
 t( 'no quedan espacios sin codificar', strpos( $url, ' ' ), false, $o, $ok, $ko );
 t( 'incluye el enlace de la pagina',  strpos( rawurldecode( $url ), get_permalink( 30 ) ) !== false, true, $o, $ok, $ko );
 t( 'incluye el titulo en negrita',    strpos( rawurldecode( $url ), '*' . $post->post_title . '*' ) !== false, true, $o, $ok, $ko );
@@ -115,7 +115,7 @@ foreach ( explode( "\n", rawurldecode( substr( $url, strpos( $url, 'text=' ) + 5
 }
 update_option( 'whatsapp_number', '' );
 t( 'sin numero configurado no arma URL', WLG_Tracker::build_whatsapp_url( $post, $post->post_title ), '', $o, $ok, $ko );
-update_option( 'whatsapp_number', '51926999703' );
+update_option( 'whatsapp_number', '51900000000' );
 
 // ─── 6. Enlaces ────────────────────────────────────────────────────────────
 $o .= "\n6. ENLACES Y SHORTCODES\n";
@@ -178,6 +178,88 @@ if ( $primero ) {
 	t( 'fuera de una pagina concreta no hay post que contar', is_singular(), false, $o, $ok, $ko );
 	$GLOBALS['wp_query']->is_search = false;
 }
+
+// ─── 9. Eventos detallados (v4.2) ──────────────────────────────────────────
+$o .= "\n9. EVENTOS: PAIS, CONTEXTO, API\n";
+$te = WLG_Install::table_eventos();
+WLG_Install::asegurar_eventos();
+$wpdb->query( "DELETE FROM $te" );
+
+t( 'America/Lima es PE',            WLG_Tracker::detectar_pais( 'America/Lima' ), 'PE', $o, $ok, $ko );
+t( 'America/Mexico_City es MX',     WLG_Tracker::detectar_pais( 'America/Mexico_City' ), 'MX', $o, $ok, $ko );
+t( 'Europe/Madrid es ES',           WLG_Tracker::detectar_pais( 'Europe/Madrid' ), 'ES', $o, $ok, $ko );
+t( 'UTC sin idioma es XX',          WLG_Tracker::detectar_pais( 'UTC' ), 'XX', $o, $ok, $ko );
+t( 'sin zona usa la region del idioma', WLG_Tracker::detectar_pais( '', 'es-PE' ), 'PE', $o, $ok, $ko );
+t( 'zona inventada usa el idioma',  WLG_Tracker::detectar_pais( 'Foo/Bar', 'en-US' ), 'US', $o, $ok, $ko );
+t( 'todo vacio es XX',              WLG_Tracker::detectar_pais( '', '' ), 'XX', $o, $ok, $ko );
+
+$_COOKIE['wlg_ctx'] = wp_slash( wp_json_encode( array( 'z' => 'America/Lima', 'l' => 'es-PE', 'e' => '/letreros-ferreterias/', 'c' => 'otono', 'n' => 1 ) ) );
+$c = WLG_Tracker::leer_contexto();
+t( 'contexto valido se lee completo', $c, array( 'z' => 'America/Lima', 'l' => 'es-PE', 'e' => '/letreros-ferreterias/', 'c' => 'otono', 'n' => 1 ), $o, $ok, $ko );
+$_COOKIE['wlg_ctx'] = wp_slash( wp_json_encode( array( 'z' => 'x; DROP TABLE', 'l' => '<script>', 'e' => 'http://evil.com/x', 'c' => str_repeat( 'a', 300 ), 'n' => 7 ) ) );
+$c = WLG_Tracker::leer_contexto();
+t( 'zona con basura se descarta',     $c['z'], '', $o, $ok, $ko );
+t( 'idioma con html se descarta',     $c['l'], '', $o, $ok, $ko );
+t( 'entrada que no es ruta se descarta', $c['e'], '', $o, $ok, $ko );
+t( 'campana se recorta a 100',        strlen( $c['c'] ), 100, $o, $ok, $ko );
+t( 'nuevo invalido pasa a 2',         $c['n'], 2, $o, $ok, $ko );
+$_COOKIE['wlg_ctx'] = '{no es json';
+t( 'cookie rota no rompe nada',       WLG_Tracker::leer_contexto()['z'], '', $o, $ok, $ko );
+
+$_COOKIE['wlg_ctx'] = wp_slash( wp_json_encode( array( 'z' => 'America/Lima', 'l' => 'es-PE', 'e' => '/letreros-ferreterias/', 'c' => 'otono', 'n' => 1 ) ) );
+$_COOKIE['wlg_btn'] = 'flotante';
+$_COOKIE['wlg_src'] = 'organico';
+$re = new ReflectionMethod( 'WLG_Tracker', 'registrar_evento' );
+$re->setAccessible( true );
+$re->invoke( null, 30 );
+$_COOKIE['wlg_ctx'] = wp_slash( wp_json_encode( array( 'z' => 'Europe/Madrid', 'l' => 'es-ES', 'e' => '/', 'c' => '', 'n' => 0 ) ) );
+$_COOKIE['wlg_btn'] = 'bad btn!';
+$re->invoke( null, 30 );
+$fila = $wpdb->get_row( "SELECT * FROM $te WHERE pais = 'PE'", ARRAY_A );
+t( 'el evento guarda pais PE',        $fila['pais'], 'PE', $o, $ok, $ko );
+t( 'el evento guarda la entrada',     $fila['entrada'], '/letreros-ferreterias/', $o, $ok, $ko );
+t( 'el evento guarda el boton',       $fila['boton'], 'flotante', $o, $ok, $ko );
+t( 'el evento guarda la fuente',      $fila['fuente'], 'organico', $o, $ok, $ko );
+t( 'el evento guarda visitante nuevo', (int) $fila['nuevo'], 1, $o, $ok, $ko );
+t( 'boton con caracteres raros queda vacio', (string) $wpdb->get_var( "SELECT boton FROM $te WHERE pais = 'ES'" ), '', $o, $ok, $ko );
+t( 'hay 2 eventos en total',          (int) $wpdb->get_var( "SELECT COUNT(*) FROM $te" ), 2, $o, $ok, $ko );
+
+// API REST
+wp_set_current_user( 0 );
+rest_get_server();
+$r1 = rest_do_request( new WP_REST_Request( 'GET', '/wlg/v1/eventos' ) );
+t( 'API sin sesion es rechazada',     in_array( $r1->get_status(), array( 401, 403 ), true ), true, $o, $ok, $ko );
+$admin = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
+wp_set_current_user( (int) $admin[0] );
+$req = new WP_REST_Request( 'GET', '/wlg/v1/eventos' );
+$req->set_param( 'grupo', 'pais' );
+$r2 = rest_do_request( $req )->get_data();
+t( 'API por pais suma 2',             $r2['total'], 2, $o, $ok, $ko );
+$paises = wp_list_pluck( $r2['filas'], 'clave' );
+sort( $paises );
+t( 'API devuelve PE y ES',            $paises, array( 'ES', 'PE' ), $o, $ok, $ko );
+$req = new WP_REST_Request( 'GET', '/wlg/v1/eventos' );
+$req->set_param( 'pais', 'pe' );
+$req->set_param( 'grupo', 'boton' );
+t( 'API filtra por pais',             rest_do_request( $req )->get_data()['total'], 1, $o, $ok, $ko );
+$req = new WP_REST_Request( 'GET', '/wlg/v1/eventos' );
+$req->set_param( 'grupo', 'pais; DROP TABLE x' );
+t( 'API rechaza un grupo inventado',  rest_do_request( $req )->get_status(), 400, $o, $ok, $ko );
+$req = new WP_REST_Request( 'GET', '/wlg/v1/eventos' );
+$req->set_param( 'entrada', "' OR 1=1 --" );
+t( 'filtro con comilla no devuelve todo', rest_do_request( $req )->get_data()['total'], 0, $o, $ok, $ko );
+$req = new WP_REST_Request( 'GET', '/wlg/v1/clicks' );
+$req->set_param( 'desde', '2000-01-01' );
+$r3 = rest_do_request( $req )->get_data();
+t( 'API /clicks suma el contador diario', $r3['total'] === (int) $wpdb->get_var( "SELECT SUM(click_count) FROM $t WHERE click_date >= '2000-01-01' AND click_date <= '" . current_time( 'Y-m-d' ) . "'" ), true, $o, $ok, $ko );
+wp_set_current_user( 0 );
+
+// Limpieza por retencion
+$wpdb->insert( $te, array( 'creado' => gmdate( 'Y-m-d H:i:s', time() - 400 * DAY_IN_SECONDS ), 'post_id' => 30 ) );
+WLG_Install::limpiar_eventos();
+t( 'la limpieza borra solo lo viejo', (int) $wpdb->get_var( "SELECT COUNT(*) FROM $te" ), 2, $o, $ok, $ko );
+$wpdb->query( "DELETE FROM $te" );
+unset( $_COOKIE['wlg_ctx'], $_COOKIE['wlg_btn'], $_COOKIE['wlg_src'] );
 
 $o .= "\n" . str_repeat( '=', 62 ) . "\nRESULTADO: $ok correctas, $ko fallidas\n";
 file_put_contents( __DIR__ . '/out-logica.txt', $o );

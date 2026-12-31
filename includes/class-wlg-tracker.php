@@ -113,6 +113,7 @@ class WLG_Tracker {
 
 		if ( self::debe_contar( $post_id ) ) {
 			self::registrar( $post_id, $title );
+			self::registrar_evento( $post_id );
 		}
 
 		$url = self::build_whatsapp_url( $post, $title );
@@ -317,6 +318,101 @@ class WLG_Tracker {
 			$fuente,
 			$device
 		) );
+	}
+
+	// ─── Evento detallado ──────────────────────────────────────────────────────
+
+	/**
+	 * Una fila por clic con el contexto que el contador diario no puede guardar.
+	 * No se guarda IP ni ningun dato personal: el pais sale de la zona horaria
+	 * del dispositivo. Si algo falla aqui, el clic ya fue contado arriba.
+	 */
+	private static function registrar_evento( $post_id ) {
+		global $wpdb;
+		WLG_Install::asegurar_eventos();
+
+		$ctx = self::leer_contexto();
+		$pais = self::detectar_pais( $ctx['z'], $ctx['l'] );
+
+		$wpdb->insert(
+			WLG_Install::table_eventos(),
+			array(
+				'creado'      => current_time( 'mysql' ),
+				'post_id'     => (int) $post_id,
+				'fuente'      => self::detectar_fuente(),
+				'dispositivo' => wp_is_mobile() ? 'movil' : 'escritorio',
+				'pais'        => $pais,
+				'zona'        => $ctx['z'],
+				'idioma'      => $ctx['l'],
+				'entrada'     => $ctx['e'],
+				'campana'     => $ctx['c'],
+				'boton'       => self::leer_boton(),
+				'nuevo'       => $ctx['n'],
+			),
+			array( '%s', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d' )
+		);
+	}
+
+	/** Lee y limpia la cookie wlg_ctx. Todo valor se recorta y se sanea. */
+	public static function leer_contexto() {
+		$vacio = array( 'z' => '', 'l' => '', 'e' => '', 'c' => '', 'n' => 2 );
+		if ( empty( $_COOKIE['wlg_ctx'] ) ) {
+			return $vacio;
+		}
+		$crudo = json_decode( wp_unslash( (string) $_COOKIE['wlg_ctx'] ), true );
+		if ( ! is_array( $crudo ) ) {
+			return $vacio;
+		}
+
+		$z = isset( $crudo['z'] ) ? (string) $crudo['z'] : '';
+		$l = isset( $crudo['l'] ) ? (string) $crudo['l'] : '';
+		$e = isset( $crudo['e'] ) ? (string) $crudo['e'] : '';
+		$c = isset( $crudo['c'] ) ? (string) $crudo['c'] : '';
+
+		// Solo caracteres de una zona horaria o idioma reales.
+		$z = preg_match( '/^[A-Za-z0-9_\/+\-]{1,64}$/', $z ) ? $z : '';
+		$l = preg_match( '/^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?$/', $l ) ? $l : '';
+		// La entrada es una ruta del propio sitio, nunca una URL completa.
+		$e = ( $e !== '' && $e[0] === '/' ) ? substr( sanitize_text_field( $e ), 0, 191 ) : '';
+		$c = substr( sanitize_text_field( $c ), 0, 100 );
+
+		$n = 2;
+		if ( isset( $crudo['n'] ) ) {
+			$n = ( (int) $crudo['n'] === 1 ) ? 1 : ( ( (int) $crudo['n'] === 0 ) ? 0 : 2 );
+		}
+
+		return array( 'z' => $z, 'l' => $l, 'e' => $e, 'c' => $c, 'n' => $n );
+	}
+
+	/** Boton pulsado (cookie de 1 minuto que escribe el JS en el clic). */
+	private static function leer_boton() {
+		if ( empty( $_COOKIE['wlg_btn'] ) ) {
+			return '';
+		}
+		$b = (string) wp_unslash( $_COOKIE['wlg_btn'] );
+		return preg_match( '/^[A-Za-z0-9_\-]{1,48}$/', $b ) ? $b : '';
+	}
+
+	/**
+	 * Pais por zona horaria (PHP trae la tabla zona a pais). Si la zona es
+	 * generica o falta, se intenta con la region del idioma (es-PE). XX = no se sabe.
+	 */
+	public static function detectar_pais( $zona, $idioma = '' ) {
+		if ( $zona !== '' ) {
+			try {
+				$tz  = new DateTimeZone( $zona );
+				$loc = $tz->getLocation();
+				if ( is_array( $loc ) && ! empty( $loc['country_code'] ) && $loc['country_code'] !== '??' ) {
+					return strtoupper( $loc['country_code'] );
+				}
+			} catch ( Exception $e ) {
+				// zona invalida: se prueba con el idioma
+			}
+		}
+		if ( preg_match( '/^[A-Za-z]{2,3}[-_]([A-Za-z]{2})$/', $idioma, $m ) ) {
+			return strtoupper( $m[1] );
+		}
+		return 'XX';
 	}
 
 	/**

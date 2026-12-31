@@ -12,6 +12,7 @@ class WLG_Admin {
 		add_action( 'admin_init', array( WLG_Install::class, 'maybe_upgrade' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'avisos' ) );
 		add_action( 'admin_post_wlg_export_csv', array( __CLASS__, 'export_csv' ) );
+		add_action( 'admin_post_wlg_export_eventos', array( __CLASS__, 'export_eventos' ) );
 		add_action( 'admin_post_wlg_delete_page_stats', array( __CLASS__, 'delete_page_stats' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( WLG_PLUGIN_FILE ), array( __CLASS__, 'action_links' ) );
 	}
@@ -100,9 +101,9 @@ class WLG_Admin {
 					<tr>
 						<th scope="row"><label for="whatsapp_number">Numero de WhatsApp</label></th>
 						<td>
-							<input name="whatsapp_number" id="whatsapp_number" value="<?php echo esc_attr( $numero ); ?>" class="regular-text" placeholder="51926999703">
+							<input name="whatsapp_number" id="whatsapp_number" value="<?php echo esc_attr( $numero ); ?>" class="regular-text" placeholder="51900000000">
 							<p class="description">
-								Con codigo de pais y sin espacios ni signos. Peru es 51, asi que 926 999 703 se escribe <code>51926999703</code>.
+								Con codigo de pais y sin espacios ni signos. Peru es 51, asi que 900 000 000 se escribe <code>51900000000</code>.
 								Se limpia automaticamente al guardar.
 							</p>
 							<?php if ( $aviso ) : ?>
@@ -414,6 +415,54 @@ class WLG_Admin {
 				<span style="color:#666;margin-left:6px">Pagina <?php echo (int) $current_page; ?> de <?php echo (int) $total_pages; ?> (<?php echo (int) $total_rows; ?> paginas)</span>
 			</div>
 			<?php endif; ?>
+
+			<?php self::eventos_resumen(); ?>
+		</div>
+		<?php
+	}
+
+	/** Ultimos 30 dias del registro detallado: pais, entrada, campana y boton. */
+	private static function eventos_resumen() {
+		global $wpdb;
+		$tabla = WLG_Install::table_eventos();
+		if ( $wpdb->get_var( "SHOW TABLES LIKE '$tabla'" ) !== $tabla ) {
+			return;
+		}
+		$desde = gmdate( 'Y-m-d 00:00:00', current_time( 'timestamp' ) - 29 * DAY_IN_SECONDS );
+		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $tabla WHERE creado >= %s", $desde ) );
+
+		$bloques = array(
+			'pais'    => 'Pais',
+			'entrada' => 'Pagina de entrada',
+			'campana' => 'Campana',
+			'boton'   => 'Boton',
+		);
+		$export = wp_nonce_url( admin_url( 'admin-post.php?action=wlg_export_eventos' ), 'wlg_export_eventos' );
+		?>
+		<h2 style="margin-top:32px">Detalle de los ultimos 30 dias</h2>
+		<p style="color:#555">Registro por clic, desde la version 4.2. Total: <strong><?php echo (int) $total; ?></strong>.
+			El pais sale de la zona horaria del dispositivo; no se guarda la IP.
+			<a href="<?php echo esc_url( $export ); ?>" class="button button-small" style="margin-left:8px">Exportar eventos (CSV)</a></p>
+		<?php if ( $total === 0 ) : ?>
+			<p>Aun no hay eventos. Aparecen con el siguiente clic.</p>
+			<?php return; ?>
+		<?php endif; ?>
+		<div style="display:flex;gap:16px;flex-wrap:wrap">
+		<?php foreach ( $bloques as $col => $titulo ) :
+			// $col sale de la lista fija de arriba, nunca del usuario.
+			$filas = $wpdb->get_results( $wpdb->prepare(
+				"SELECT $col AS clave, COUNT(*) AS clics FROM $tabla WHERE creado >= %s GROUP BY $col ORDER BY clics DESC LIMIT 8",
+				$desde
+			), ARRAY_A ); ?>
+			<table class="widefat striped" style="width:auto;min-width:240px">
+				<thead><tr><th><?php echo esc_html( $titulo ); ?></th><th>Clics</th></tr></thead>
+				<tbody>
+				<?php foreach ( $filas as $f ) : ?>
+					<tr><td><?php echo esc_html( $f['clave'] !== '' ? $f['clave'] : '(sin dato)' ); ?></td><td><?php echo (int) $f['clics']; ?></td></tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php endforeach; ?>
 		</div>
 		<?php
 	}
@@ -500,6 +549,35 @@ class WLG_Admin {
 				$r['total_clicks'],
 				$r['primer_click'],
 				$r['ultimo_click'],
+			) );
+		}
+		fclose( $out );
+		exit;
+	}
+
+	public static function export_eventos() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'No autorizado' );
+		}
+		check_admin_referer( 'wlg_export_eventos' );
+
+		global $wpdb;
+		$tabla = WLG_Install::table_eventos();
+		$rows  = $wpdb->get_results( "SELECT * FROM $tabla ORDER BY creado DESC", ARRAY_A );
+
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=UTF-8' );
+		header( 'Content-Disposition: attachment; filename="wlg-eventos-' . current_time( 'Y-m-d' ) . '.csv"' );
+
+		echo "ï»¿";
+		$out = fopen( 'php://output', 'w' );
+		fputcsv( $out, array( 'Fecha', 'ID pagina', 'Pagina', 'Origen', 'Dispositivo', 'Pais', 'Zona horaria', 'Idioma', 'Entrada', 'Campana', 'Boton', 'Visitante nuevo' ) );
+		foreach ( (array) $rows as $r ) {
+			$nuevo = (int) $r['nuevo'] === 1 ? 'si' : ( (int) $r['nuevo'] === 0 ? 'no' : '' );
+			fputcsv( $out, array(
+				$r['creado'], $r['post_id'], (int) $r['post_id'] > 0 ? get_the_title( (int) $r['post_id'] ) : '',
+				self::etiqueta_fuente( $r['fuente'] ), $r['dispositivo'], $r['pais'], $r['zona'],
+				$r['idioma'], $r['entrada'], $r['campana'], $r['boton'], $nuevo,
 			) );
 		}
 		fclose( $out );

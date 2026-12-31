@@ -111,6 +111,90 @@
 		return valor;
 	}
 
+	// ─── Contexto de la visita ─────────────────────────────────────────────────
+	// Pais (por zona horaria del dispositivo, sin IP), pagina de entrada,
+	// campana y si el visitante es nuevo. Viaja en una cookie de primera parte
+	// junto con la fuente. La entrada y la campana mandan la primera vez y
+	// duran lo mismo que la fuente.
+
+	var CLAVE_CTX = 'wlg_ctx';
+	var CLAVE_VISTO = 'wlg_visto';
+
+	function leerAlmacen( clave ) {
+		try {
+			var crudo = window.localStorage.getItem( clave );
+			return crudo ? JSON.parse( crudo ) : null;
+		} catch ( e ) {
+			return null;
+		}
+	}
+
+	function escribirAlmacen( clave, valor ) {
+		try {
+			window.localStorage.setItem( clave, JSON.stringify( valor ) );
+		} catch ( e ) { /* sin almacenamiento: el contexto se arma en cada visita */ }
+	}
+
+	function zonaHoraria() {
+		try {
+			return ( Intl.DateTimeFormat().resolvedOptions().timeZone || '' ).slice( 0, 64 );
+		} catch ( e ) {
+			return '';
+		}
+	}
+
+	function contextoActual() {
+		var previo = leerAlmacen( CLAVE_CTX );
+		if ( previo && previo.t && Date.now() - previo.t <= VIGENCIA && previo.e ) {
+			return previo;
+		}
+		var visto = leerAlmacen( CLAVE_VISTO );
+		var ctx = {
+			t: Date.now(),
+			e: ( window.location.pathname || '/' ).slice( 0, 190 ),
+			c: leerParam( 'utm_campaign' ).slice( 0, 100 ),
+			n: visto ? 0 : 1
+		};
+		escribirAlmacen( CLAVE_CTX, ctx );
+		escribirAlmacen( CLAVE_VISTO, { t: Date.now() } );
+		return ctx;
+	}
+
+	function publicarContexto() {
+		var ctx = contextoActual();
+		var cuerpo = {
+			z: zonaHoraria(),
+			l: ( navigator.language || '' ).slice( 0, 16 ),
+			e: ctx.e,
+			c: ctx.c,
+			n: ctx.n
+		};
+		escribirCookie( CLAVE_CTX, JSON.stringify( cuerpo ), VIGENCIA / 1000 );
+	}
+
+	function escribirCookie( nombre, valor, segundos ) {
+		try {
+			var seguro = window.location.protocol === 'https:' ? '; Secure' : '';
+			document.cookie = nombre + '=' + encodeURIComponent( valor ) +
+				'; path=/; max-age=' + segundos + '; SameSite=Lax' + seguro;
+		} catch ( e ) { /* sin cookies el servidor registra el clic sin este dato */ }
+	}
+
+	/** Etiqueta corta de que boton se pulso, para saber cual sobra y cual rinde. */
+	function identificarBoton( enlace ) {
+		var marca = enlace.getAttribute( 'data-wlg-boton' ) || '';
+		if ( marca === 'flotante' ) return 'flotante';
+		if ( ( enlace.className || '' ).toString().indexOf( 'wlg-woo' ) !== -1 || ( enlace.closest && enlace.closest( '.wlg-woo-boton' ) ) ) return 'woo';
+		if ( marca === '1' ) return 'shortcode';
+		if ( enlace.closest ) {
+			if ( enlace.closest( 'header, [data-elementor-type="header"]' ) ) return 'cabecera';
+			if ( enlace.closest( 'footer, [data-elementor-type="footer"]' ) ) return 'pie';
+			var widget = enlace.closest( '.elementor-element[data-id]' );
+			if ( widget ) return ( 'el-' + widget.getAttribute( 'data-id' ) ).slice( 0, 48 );
+		}
+		return 'enlace';
+	}
+
 	// ─── Enlaces ───────────────────────────────────────────────────────────────
 
 	function esEnlaceWhatsApp( href ) {
@@ -133,6 +217,9 @@
 
 		// El href no se toca: el origen viaja en la cookie.
 		enlace.addEventListener( 'click', function () {
+			// Cookie de 1 minuto: viaja en la peticion al endpoint, que corre
+			// justo despues de este manejador.
+			escribirCookie( 'wlg_btn', identificarBoton( enlace ), 60 );
 			enviarEventos( enlace, fuente );
 		} );
 	}
@@ -178,6 +265,7 @@
 
 	function escanear() {
 		var fuente = fuenteActual();
+		publicarContexto();
 		var enlaces = document.querySelectorAll( 'a[href]' );
 		for ( var i = 0; i < enlaces.length; i++ ) {
 			if ( esEnlaceWhatsApp( enlaces[ i ].getAttribute( 'href' ) ) ) {
