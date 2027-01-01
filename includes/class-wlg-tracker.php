@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 class WLG_Tracker {
 
-	const REWRITE_VERSION = '4.0.0';
+	const REWRITE_VERSION = '4.3.0';
 
 	/** Fuentes de trafico aceptadas. Cualquier otra cosa se guarda como desconocido. */
 	public static function fuentes_validas() {
@@ -38,7 +38,9 @@ class WLG_Tracker {
 			return;
 		}
 		flush_rewrite_rules( false );
-		update_option( 'wlg_rewrite_version', self::REWRITE_VERSION, false );
+		// Autocargada: se lee en cada visita y, sin autoload, costaba una
+		// consulta a la base de datos por pagina en todo el sitio.
+		update_option( 'wlg_rewrite_version', self::REWRITE_VERSION, true );
 	}
 
 	public static function register_query_var( $vars ) {
@@ -233,7 +235,47 @@ class WLG_Tracker {
 		if ( WLG_Settings::get( 'excluir_admins' ) && is_user_logged_in() && current_user_can( 'edit_posts' ) ) {
 			return false;
 		}
-		return self::pasa_rate_limit( $post_id );
+		if ( ! self::pasa_rate_limit( $post_id ) ) {
+			return false;
+		}
+		return self::pasa_tope_servidor();
+	}
+
+	/**
+	 * Tope por visitante que no depende de cookies: un script que no las
+	 * guarda podia sumar clics sin limite y llenar la tabla de eventos.
+	 * La IP solo se usa para derivar una clave con hash y sal, que vive
+	 * una hora en un transient; no se guarda en ninguna tabla.
+	 */
+	private static function pasa_tope_servidor() {
+		$tope = (int) apply_filters( 'wlg_tope_clics_hora', 20 );
+		if ( $tope <= 0 ) {
+			return true;
+		}
+		$ip = self::ip_visitante();
+		if ( $ip === '' ) {
+			return true;
+		}
+		$clave  = 'wlg_tope_' . substr( hash_hmac( 'sha256', $ip, wp_salt( 'nonce' ) ), 0, 20 );
+		$usados = (int) get_transient( $clave );
+		if ( $usados >= $tope ) {
+			return false;
+		}
+		set_transient( $clave, $usados + 1, HOUR_IN_SECONDS );
+		return true;
+	}
+
+	/** IP real tras Cloudflare; nunca X-Forwarded-For, que cualquiera puede inventar. */
+	private static function ip_visitante() {
+		foreach ( array( 'HTTP_CF_CONNECTING_IP', 'REMOTE_ADDR' ) as $k ) {
+			if ( ! empty( $_SERVER[ $k ] ) ) {
+				$ip = trim( (string) wp_unslash( $_SERVER[ $k ] ) );
+				if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+					return $ip;
+				}
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -242,6 +284,10 @@ class WLG_Tracker {
 	 * se cuenta como un contacto real.
 	 */
 	public static function es_bot() {
+		// Un HEAD no abre WhatsApp: lo mandan comprobadores de enlaces y previsualizadores.
+		if ( isset( $_SERVER['REQUEST_METHOD'] ) && strtoupper( (string) $_SERVER['REQUEST_METHOD'] ) === 'HEAD' ) {
+			return true;
+		}
 		$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? strtolower( $_SERVER['HTTP_USER_AGENT'] ) : '';
 		if ( $ua === '' ) {
 			return true;

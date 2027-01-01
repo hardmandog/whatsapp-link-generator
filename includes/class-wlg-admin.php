@@ -247,10 +247,13 @@ class WLG_Admin {
 		$current_page = min( $current_page, $total_pages );
 		$offset       = ( $current_page - 1 ) * $per_page;
 
-		$hoy = current_time( 'Y-m-d' );
+		// Ambas fechas con el reloj del sitio (Lima): CURDATE() usaba el del
+		// servidor de base de datos y "Hoy" y "30 dias" no cuadraban.
+		$hoy     = current_time( 'Y-m-d' );
+		$hace_30 = wp_date( 'Y-m-d', time() - 30 * DAY_IN_SECONDS );
 
 		$select_extra = $has_filter ? '' :
-			", SUM(CASE WHEN click_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) THEN click_count ELSE 0 END) AS clicks_30d,
+			", SUM(CASE WHEN click_date >= %s THEN click_count ELSE 0 END) AS clicks_30d,
 			   SUM(CASE WHEN click_date = %s THEN click_count ELSE 0 END) AS clicks_today";
 
 		$sql = "SELECT post_id,
@@ -267,7 +270,7 @@ class WLG_Admin {
 
 		$args = $has_filter
 			? array_merge( $where_args, array( $per_page, $offset ) )
-			: array_merge( array( $hoy ), $where_args, array( $per_page, $offset ) );
+			: array_merge( array( $hace_30, $hoy ), $where_args, array( $per_page, $offset ) );
 
 		$filas = $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A );
 
@@ -506,6 +509,21 @@ class WLG_Admin {
 
 	// ─── Exportar ──────────────────────────────────────────────────────────────
 
+	/**
+	 * Escribe una fila neutralizando formulas: la campana y la pagina de
+	 * entrada vienen del visitante, y un valor como =HYPERLINK(...) se
+	 * ejecutaria al abrir el archivo en Excel.
+	 */
+	private static function fila_csv( $out, array $fila ) {
+		foreach ( $fila as &$celda ) {
+			if ( is_string( $celda ) && $celda !== '' && ! is_numeric( $celda ) && strpos( "=+-@\t\r", $celda[0] ) !== false ) {
+				$celda = "'" . $celda;
+			}
+		}
+		unset( $celda );
+		fputcsv( $out, $fila );
+	}
+
 	public static function export_csv() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( 'No autorizado' );
@@ -540,7 +558,7 @@ class WLG_Admin {
 			if ( $titulo === '' ) {
 				$titulo = $r['page_title'];
 			}
-			fputcsv( $out, array(
+			self::fila_csv( $out, array(
 				$post_id > 0 ? $post_id : '',
 				$titulo,
 				$post_id > 0 ? get_permalink( $post_id ) : '',
@@ -569,12 +587,12 @@ class WLG_Admin {
 		header( 'Content-Type: text/csv; charset=UTF-8' );
 		header( 'Content-Disposition: attachment; filename="wlg-eventos-' . current_time( 'Y-m-d' ) . '.csv"' );
 
-		echo "ï»¿";
+		echo "\xEF\xBB\xBF"; // BOM para que Excel respete los acentos
 		$out = fopen( 'php://output', 'w' );
 		fputcsv( $out, array( 'Fecha', 'ID pagina', 'Pagina', 'Origen', 'Dispositivo', 'Pais', 'Zona horaria', 'Idioma', 'Entrada', 'Campana', 'Boton', 'Visitante nuevo' ) );
 		foreach ( (array) $rows as $r ) {
 			$nuevo = (int) $r['nuevo'] === 1 ? 'si' : ( (int) $r['nuevo'] === 0 ? 'no' : '' );
-			fputcsv( $out, array(
+			self::fila_csv( $out, array(
 				$r['creado'], $r['post_id'], (int) $r['post_id'] > 0 ? get_the_title( (int) $r['post_id'] ) : '',
 				self::etiqueta_fuente( $r['fuente'] ), $r['dispositivo'], $r['pais'], $r['zona'],
 				$r['idioma'], $r['entrada'], $r['campana'], $r['boton'], $nuevo,
@@ -598,6 +616,8 @@ class WLG_Admin {
 
 		global $wpdb;
 		$wpdb->delete( WLG_Install::table(), array( 'post_id' => $post_id ), array( '%d' ) );
+		// Tambien el detalle por clic: "borrar historial" debe borrarlo todo.
+		$wpdb->delete( WLG_Install::table_eventos(), array( 'post_id' => $post_id ), array( '%d' ) );
 
 		wp_safe_redirect( add_query_arg(
 			array( 'page' => 'whatsapp-link-stats', 'deleted' => '1' ),

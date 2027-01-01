@@ -73,6 +73,19 @@ API REST de solo lectura, solo para administradores (Basic Auth con contrasena d
 
 `grupo` en `/eventos`: pais, fuente, entrada, campana, boton, dispositivo, post_id, nuevo, dia, hora. Filtros: post_id, pais, fuente, entrada, boton, limite. En `/clicks` (historico sin pais): post_id, fuente, dispositivo, dia. Sin fechas, devuelve los ultimos 30 dias.
 
+## Cambios en la 4.3
+
+- Tope por visitante en el servidor: maximo 20 clics contados por hora y por visitante, aunque no guarde cookies (filtro `wlg_tope_clics_hora`, 0 lo desactiva). La IP solo se usa para una clave con hash que dura una hora; no se guarda. Detras de Cloudflare usa `CF-Connecting-IP`; nunca `X-Forwarded-For`.
+- Las peticiones HEAD ya no cuentan como clic.
+- Los CSV neutralizan formulas (`=`, `+`, `-`, `@` al inicio) para que Excel no ejecute lo que un visitante meta en `utm_campaign`.
+- La exportacion de eventos escribe bien el BOM (antes salia `ï»¿` al inicio).
+- "Borrar historial" de una pagina borra tambien sus eventos detallados.
+- "Ultimos 30 dias" y "Hoy" usan el mismo reloj, el del sitio.
+- `wlg_rewrite_version` pasa a autocargada: una consulta menos por visita en todo el sitio.
+- El JS usa un solo escuchador de clics en el documento en vez de uno por enlace y un MutationObserver.
+- El actualizador de GitHub se registra en toda peticion (antes solo en el admin, y WP-Cron borraba el aviso) y usa el `.zip` adjunto al release si existe.
+- Pruebas nuevas: `tests/pruebas-43.php` (20 comprobaciones).
+
 ## Base de datos
 
 Tabla `{prefix}_whatsapp_clicks`:

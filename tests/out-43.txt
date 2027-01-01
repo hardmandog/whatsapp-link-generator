@@ -1,0 +1,27 @@
+1. TOPE POR VISITANTE (sin cookies)
+  [OK] 25 clics seguidos de una IP: cuentan 20                  
+  [OK] otra IP no queda bloqueada                               
+  [OK] CF-Connecting-IP invalido cae a REMOTE_ADDR              
+  [OK] CF-Connecting-IP valido manda                            
+  [OK] X-Forwarded-For se ignora                                
+  [OK] tope 0 desactiva el filtro                               
+  [OK] la IP no se guarda en ninguna opcion                     
+2. PETICIONES HEAD
+  [OK] HEAD se trata como bot                                   
+  [OK] GET con navegador normal no es bot                       
+3. CSV SIN FORMULAS
+  [OK] = queda neutralizado                                     
+  [OK] +1 es numero, se deja                                    
+  [OK] @ queda neutralizado                                     
+  [OK] -2+3 queda neutralizado                                  
+  [OK] tabulador al inicio neutralizado                         
+  [OK] texto normal intacto                                     
+  [OK] id negativo (huerfano) intacto                           
+  [OK] entero intacto                                           
+4. OPCION DE REESCRITURA AUTOCARGADA
+  [OK] pasa a autoload al actualizar desde 4.0                  
+  [OK] queda en la version 4.3.0                                
+5. ACTUALIZADOR
+  [OK] el filtro de actualizacion existe fuera del admin        
+
+RESULTADO: 20 correctas, 0 fallidas

@@ -204,24 +204,15 @@
 			href.indexOf( 'wlg_click=' ) !== -1;
 	}
 
-	function preparar( enlace, fuente ) {
+	/** Que Google no siga el enlace ni le pase autoridad a wa.me. El href no se toca. */
+	function marcarRel( enlace ) {
 		if ( enlace.getAttribute( 'data-wlg-listo' ) === '1' ) return;
 		enlace.setAttribute( 'data-wlg-listo', '1' );
-
-		// Que Google no siga el enlace ni le pase autoridad a wa.me.
 		var rel = ( enlace.getAttribute( 'rel' ) || '' ).split( /\s+/ ).filter( Boolean );
 		[ 'nofollow', 'noopener' ].forEach( function ( r ) {
 			if ( rel.indexOf( r ) === -1 ) rel.push( r );
 		} );
 		enlace.setAttribute( 'rel', rel.join( ' ' ) );
-
-		// El href no se toca: el origen viaja en la cookie.
-		enlace.addEventListener( 'click', function () {
-			// Cookie de 1 minuto: viaja en la peticion al endpoint, que corre
-			// justo despues de este manejador.
-			escribirCookie( 'wlg_btn', identificarBoton( enlace ), 60 );
-			enviarEventos( enlace, fuente );
-		} );
 	}
 
 	function enviarEventos( enlace, fuente ) {
@@ -263,28 +254,41 @@
 		}
 	}
 
-	function escanear() {
-		var fuente = fuenteActual();
-		publicarContexto();
+	var fuente = 'desconocido';
+
+	function marcarTodos() {
 		var enlaces = document.querySelectorAll( 'a[href]' );
 		for ( var i = 0; i < enlaces.length; i++ ) {
-			if ( esEnlaceWhatsApp( enlaces[ i ].getAttribute( 'href' ) ) ) {
-				preparar( enlaces[ i ], fuente );
-			}
+			if ( esEnlaceWhatsApp( enlaces[ i ].getAttribute( 'href' ) ) ) marcarRel( enlaces[ i ] );
 		}
 	}
 
-	function arrancar() {
-		escanear();
-		// Constructores como Elementor insertan contenido despues de cargar.
-		if ( window.MutationObserver ) {
-			var pendiente = null;
-			new window.MutationObserver( function () {
-				clearTimeout( pendiente );
-				pendiente = setTimeout( escanear, 300 );
-			} ).observe( document.body, { childList: true, subtree: true } );
-		}
+	/**
+	 * Un solo escuchador en el documento en vez de uno por enlace: cubre los
+	 * botones que Elementor inserta despues (popups, carruseles) sin vigilar
+	 * el DOM entero, que en paginas con animaciones re-escaneaba sin parar.
+	 * Fase de captura: corre aunque otro script detenga la propagacion.
+	 */
+	function alClic( ev ) {
+		var nodo = ev.target;
+		var enlace = nodo && nodo.closest ? nodo.closest( 'a[href]' ) : null;
+		if ( ! enlace || ! esEnlaceWhatsApp( enlace.getAttribute( 'href' ) ) ) return;
+		marcarRel( enlace );
+		// Cookie de 1 minuto: viaja en la peticion al endpoint, que corre
+		// justo despues de este manejador.
+		escribirCookie( 'wlg_btn', identificarBoton( enlace ), 60 );
+		enviarEventos( enlace, fuente );
 	}
+
+	function arrancar() {
+		fuente = fuenteActual();
+		publicarContexto();
+		marcarTodos();
+		// Segunda pasada cuando termina de cargar todo, para lo que Elementor pinta tarde.
+		window.addEventListener( 'load', marcarTodos );
+	}
+
+	document.addEventListener( 'click', alClic, true );
 
 	if ( document.readyState === 'loading' ) {
 		document.addEventListener( 'DOMContentLoaded', arrancar );

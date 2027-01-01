@@ -26,7 +26,7 @@ class WLG_GitHub_Updater {
 	private string $github_user;
 	private string $github_repo;
 	private string $plugin_slug;
-	private string $version;
+	private ?string $version = null;
 	private string $cache_key;
 
 	public function __construct( string $plugin_file, string $github_user, string $github_repo ) {
@@ -36,12 +36,18 @@ class WLG_GitHub_Updater {
 		$this->plugin_slug = plugin_basename( $plugin_file );
 		$this->cache_key   = 'ghu_' . md5( $this->plugin_slug );
 
-		$data          = get_file_data( $plugin_file, [ 'Version' => 'Version' ] );
-		$this->version = $data['Version'] ?? '0.0.0';
-
 		add_filter( 'pre_set_site_transient_update_plugins', [ $this, 'check_update' ] );
 		add_filter( 'plugins_api',                           [ $this, 'plugin_info' ], 20, 3 );
 		add_filter( 'upgrader_source_selection',             [ $this, 'fix_folder'  ], 10, 4 );
+	}
+
+	/** Version instalada, leida solo cuando hace falta (no en cada visita). */
+	private function version(): string {
+		if ( $this->version === null ) {
+			$data          = get_file_data( $this->plugin_file, [ 'Version' => 'Version' ] );
+			$this->version = $data['Version'] ?: '0.0.0';
+		}
+		return $this->version;
 	}
 
 	// ─── Obtiene el último release de GitHub (cacheado 12 h) ───────────────────
@@ -67,9 +73,19 @@ class WLG_GitHub_Updater {
 			return null;
 		}
 
+		// Preferimos el .zip adjunto al release (carpeta ya correcta, sin la
+		// carpeta tests/); si no hay, el zip automatico del codigo fuente.
+		$zip = $data['zipball_url'] ?? '';
+		foreach ( (array) ( $data['assets'] ?? [] ) as $asset ) {
+			if ( ! empty( $asset['browser_download_url'] ) && substr( $asset['name'] ?? '', -4 ) === '.zip' ) {
+				$zip = $asset['browser_download_url'];
+				break;
+			}
+		}
+
 		$release = [
 			'version'     => ltrim( $data['tag_name'], 'v' ),
-			'zip_url'     => $data['zipball_url'] ?? '',
+			'zip_url'     => $zip,
 			'changelog'   => $data['body'] ?? '',
 			'released_at' => $data['published_at'] ?? '',
 		];
@@ -86,7 +102,7 @@ class WLG_GitHub_Updater {
 		$release = $this->get_release();
 		if ( ! $release ) return $transient;
 
-		if ( version_compare( $release['version'], $this->version, '>' ) ) {
+		if ( version_compare( $release['version'], $this->version(), '>' ) ) {
 			$transient->response[ $this->plugin_slug ] = (object) [
 				'slug'        => dirname( $this->plugin_slug ),
 				'plugin'      => $this->plugin_slug,
